@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Poverty Assassin | Deriv Tick Analyzer</title>
+<style>
+/* === GLOBAL === */
+body {
+  margin: 0;
+  font-family: 'Courier New', monospace;
+  background-color: #000;
+  color: #00ffcc;
+  overflow: hidden;
+}
+
+/* === SPLASH PAGE === */
+#welcomeScreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  height: 100vh;
+  background: radial-gradient(circle at center, #001111 0%, #000 100%);
+  text-align: center;
+  transition: opacity 1s ease;
+}
+.title {
+  font-size: 3em;
+  color: #00ffcc;
+  text-shadow: 0 0 20px #00ffaa;
+  margin-bottom: 10px;
+}
+.subtitle {
+  color: #00ffaa;
+  font-size: 1.2em;
+  text-shadow: 0 0 10px #00ff99;
+}
+.loader {
+  display: flex;
+  justify-content: center;
+  margin: 30px 0;
+}
+.dot {
+  width: 12px;
+  height: 12px;
+  margin: 0 8px;
+  border-radius: 50%;
+  background-color: #00ffcc;
+  animation: pulse 1.2s infinite;
+}
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+.progress-container {
+  width: 80%;
+  background-color: #001a1a;
+  height: 8px;
+  border-radius: 5px;
+  overflow: hidden;
+  margin: 10px auto;
+}
+.progress-bar {
+  width: 0;
+  height: 100%;
+  background-color: #00ffaa;
+  transition: width 1s ease;
+}
+.loading-text {
+  margin-top: 20px;
+  font-size: 1em;
+  color: #00ffcc;
+  text-shadow: 0 0 5px #00ffaa;
+}
+
+/* === ANALYZER === */
+#analyzerScreen {
+  display: none;
+  padding: 20px;
+  overflow-y: auto;
+  height: 100vh;
+}
+.container {
+  max-width: 700px;
+  margin: auto;
+  border: 2px solid #00ffcc;
+  padding: 20px;
+  border-radius: 10px;
+  background-color: #111;
+  text-align: center;
+}
+.display {
+  font-size: 60px;
+  margin: 30px 0;
+  color: #00ff00;
+}
+#tickLog {
+  display: none;
+  height: 220px;
+  overflow-y: scroll;
+  font-size: 13px;
+  background-color: #000;
+  color: #0ff;
+  text-align: left;
+  border: 1px solid #0ff;
+  padding: 8px;
+  margin-top: 15px;
+}
+button {
+  background-color: #00ffcc;
+  border: none;
+  color: #000;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: bold;
+}
+button:hover {
+  background-color: #00cc99;
+}
+@keyframes pulse {
+  0%,100% { opacity: 0.2; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.3); }
+}
+</style>
+</head>
+<body>
+
+<!-- SPLASH SCREEN -->
+<div id="welcomeScreen">
+  <h1 class="title">💹 Poverty Assassin</h1>
+  <p class="subtitle">Deriv Smart Tick Analyzer<br>by <strong>Shadrack Sande</strong></p>
+
+  <div class="loader">
+    <div class="dot"></div>
+    <div class="dot"></div>
+    <div class="dot"></div>
+  </div>
+
+  <div class="progress-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <p class="loading-text" id="loadingText">Initializing systems...</p>
+</div>
+
+<!-- ANALYZER SCREEN -->
+<div id="analyzerScreen">
+  <div class="container">
+    <h1>💹 Poverty Assassin - Deriv Tick Analyzer</h1>
+    <p>Powered by <strong>Shadrack Sande</strong> | Live Deriv Feed</p>
+
+    <p>Market:
+      <select id="marketSelect">
+        <option value="R_10">Volatility 10 Index</option>
+        <option value="R_25">Volatility 25 Index</option>
+        <option value="R_50">Volatility 50 Index</option>
+        <option value="R_75">Volatility 75 Index</option>
+        <option value="R_100">Volatility 100 Index</option>
+        <option value="1HZ10V">Volatility 10 (1s)</option>
+        <option value="1HZ25V">Volatility 25 (1s)</option>
+        <option value="1HZ50V">Volatility 50 (1s)</option>
+        <option value="1HZ75V">Volatility 75 (1s)</option>
+        <option value="1HZ100V">Volatility 100 (1s)</option>
+      </select>
+    </p>
+
+    <p>Status: <span id="status">Connecting...</span></p>
+    <p>Next update in: <span id="countdown">0</span> sec</p>
+
+    <div class="display">
+      <h2>Predicted Digit</h2>
+      <div id="prediction">--</div>
+    </div>
+
+    <button id="toggleLog">Show/Hide Raw Tick Log</button>
+    <div id="tickLog"></div>
+  </div>
+</div>
+
+<script>
+// === Splash Screen Logic ===
+const progressBar = document.getElementById("progressBar");
+const loadingText = document.getElementById("loadingText");
+const welcomeScreen = document.getElementById("welcomeScreen");
+const analyzerScreen = document.getElementById("analyzerScreen");
+
+let progress = 0;
+const messages = [
+  "Connecting to Deriv servers...",
+  "Loading market data...",
+  "Analyzing tick streams...",
+  "Optimizing prediction engine...",
+  "Preparing dashboard..."
+];
+const interval = setInterval(() => {
+  progress += 20;
+  progressBar.style.width = progress + "%";
+  loadingText.textContent = messages[Math.min(progress / 20 - 1, messages.length - 1)];
+  if (progress >= 100) {
+    clearInterval(interval);
+    loadingText.textContent = "Launching Poverty Assassin...";
+    setTimeout(() => {
+      welcomeScreen.style.opacity = 0;
+      setTimeout(() => {
+        welcomeScreen.style.display = "none";
+        analyzerScreen.style.display = "block";
+        initAnalyzer();
+      }, 800);
+    }, 1000);
+  }
+}, 1000);
+
+// === Analyzer Logic ===
+function initAnalyzer() {
+  let socket;
+  let tickBatch = [];
+  const statusEl = document.getElementById('status');
+  const predictionEl = document.getElementById('prediction');
+  const tickLogEl = document.getElementById('tickLog');
+  const marketSelect = document.getElementById('marketSelect');
+  const countdownEl = document.getElementById('countdown');
+  const toggleLogBtn = document.getElementById('toggleLog');
+  let countdown = 0;
+  let countdownTimer;
+
+  function connectToMarket(symbol) {
+    if (socket) socket.close();
+    tickBatch = [];
+    statusEl.textContent = "Connecting to " + symbol + "...";
+    socket = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+    socket.onopen = () => {
+      statusEl.textContent = "Connected to " + symbol;
+      socket.send(JSON.stringify({ ticks: symbol }));
+    };
+    socket.onmessage = (msg) => {
+      const data = JSON.parse(msg.data);
+      if (data.tick) {
+        const tick = data.tick.quote;
+        const lastDigit = parseInt(tick.toString().slice(-1));
+        const time = new Date().toLocaleTimeString();
+        tickLogEl.innerHTML += `[${time}] ${symbol} → ${tick} (digit: ${lastDigit})<br>`;
+        tickLogEl.scrollTop = tickLogEl.scrollHeight;
+        tickBatch.push(tick);
+        if (tickBatch.length >= 10) {
+          makePrediction(tickBatch);
+          tickBatch = [];
+          startCountdown();
+        }
+      }
+    };
+    socket.onerror = () => { statusEl.textContent = "Error connecting!"; };
+    socket.onclose = () => { statusEl.textContent = "Disconnected."; };
+  }
+
+  function makePrediction(ticks) {
+    const digitCount = Array(10).fill(0);
+    ticks.forEach(t => {
+      const d = parseInt(t.toString().slice(-1));
+      digitCount[d]++;
+    });
+    let maxDigit = 0, maxCount = 0;
+    for (let i=0;i<10;i++){
+      if (digitCount[i]>maxCount){ maxCount=digitCount[i]; maxDigit=i; }
+    }
+    const percent = ((maxCount / ticks.length) * 100).toFixed(0);
+    predictionEl.textContent = `${maxDigit} (${percent}%)`;
+  }
+
+  function startCountdown() {
+    clearInterval(countdownTimer);
+    countdown = 10;
+    countdownEl.textContent = countdown;
+    countdownTimer = setInterval(() => {
+      countdown--;
+      if (countdown <= 0) clearInterval(countdownTimer);
+      countdownEl.textContent = countdown;
+    }, 1000);
+  }
+
+  marketSelect.addEventListener('change', e => connectToMarket(e.target.value));
+  toggleLogBtn.addEventListener('click', () => {
+    tickLogEl.style.display = tickLogEl.style.display === "none" ? "block" : "none";
+  });
+  connectToMarket(marketSelect.value);
+}
+</script>
+</body>
+</html>
